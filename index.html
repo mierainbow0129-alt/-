@@ -163,7 +163,7 @@ document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.f)cur.photos[t.dataset.p][t.dataset.f]=t.value});
 document.addEventListener('change',async e=>{const t=e.target;
  if(t.dataset.slot){try{cur.ph[t.dataset.slot]={img:await compress(t.files[0]),sh:[],th:''};$('#kp').innerHTML=slots()}catch(x){}t.value='';return}
- if(!t.dataset.add)return;const fs=[...t.files];t.value='';
+ if(t.dataset.add===undefined)return;const fs=[...t.files];t.value='';
  for(let i=0;i<fs.length;i++){$('#busy').textContent=`読み込み中 ${i+1}/${fs.length}`;
   try{cur.photos.push({img:await compress(fs[i]),t:'',d:ymd(new Date(fs[i].lastModified||Date.now()))})}catch(x){}}
  $('#busy').textContent='';$('#ph').innerHTML=photos()});
