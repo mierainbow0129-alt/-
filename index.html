@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="工事報告">
+<meta name="theme-color" content="#c2570c">
+<title>工事報告</title>
+<style>
+:root{--bg:#f6f6f3;--sf:#fff;--tx:#1d1d1b;--mu:#6b6b66;--ac:#c2570c;--ac2:#fff;--bd:#dcdcd5;--rd:#b3261e;color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#171716;--sf:#232321;--tx:#eeeee8;--mu:#a2a29a;--ac:#f08a3c;--ac2:#1a1209;--bd:#3a3a36;--rd:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{padding:8px 12px 60px;max-width:640px;margin:auto}
+h2{margin:12px 0 0}h3{margin:20px 0 0}
+label{display:block;font-size:13px;color:var(--mu);margin:10px 0 0}
+input,textarea{width:100%;padding:10px;font:inherit;border:1px solid var(--bd);border-radius:8px;background:var(--sf);color:var(--tx)}
+button{font:inherit;color:var(--tx)}
+.btn{display:block;width:100%;padding:12px;margin-top:12px;border:0;border-radius:10px;background:var(--ac);color:var(--ac2);font-weight:700;text-align:center;font-size:16px}
+.btn.s{background:var(--sf);color:var(--tx);border:1px solid var(--bd)}
+.btn.d{background:var(--sf);color:var(--rd);border:1px solid var(--rd)}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-top:8px;display:grid;gap:2px}
+.card span{color:var(--mu);font-size:13px}
+.ph{display:grid;grid-template-columns:96px 1fr;gap:10px;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:8px;margin-top:8px}
+.ph img{width:96px;height:96px;object-fit:contain;background:#000;border-radius:6px}
+.ph input,.ph textarea{padding:6px;margin-top:4px;font-size:15px}.ph textarea{min-height:72px;resize:vertical}
+.ac{display:flex;gap:6px;margin-top:6px}.ac button{flex:1;padding:6px;border:1px solid var(--bd);background:var(--bg);border-radius:8px}
+.ac button:last-child{color:var(--rd)}
+.note{font-size:13px;color:var(--mu);margin-top:10px}
+.pg{width:100%;margin-top:10px;border:1px solid var(--bd);display:block;background:#fff}
+#ed{position:fixed;inset:0;background:#111;z-index:50;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.eb{display:flex;gap:6px;padding:8px}.eb button{flex:1;padding:10px 4px;border-radius:8px;border:0;background:#333;color:#fff;font-size:14px}
+.eb button:first-child{background:var(--ac);color:var(--ac2);font-weight:700}
+.ec{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}.ec canvas{touch-action:none;display:block}
+.eh{color:#aaa;text-align:center;font-size:13px;margin:6px}
+nav{display:flex;gap:6px;margin-top:10px}nav button{flex:1;padding:10px;border:1px solid var(--bd);background:var(--sf);border-radius:10px;font-weight:600}
+nav button.on{background:var(--ac);color:var(--ac2);border-color:var(--ac)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.sl{border:1px dashed var(--bd);border-radius:10px;padding:6px;background:var(--sf);font-size:13px;color:var(--mu)}
+.sl img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#000;border-radius:6px;display:block;margin-bottom:4px}
+.fl{margin:4px 0 0;padding:8px;text-align:center;border:1px solid var(--bd);border-radius:8px;color:var(--tx);font-size:14px}
+</style></head><body><div id="app"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const jd=s=>{const m=(s||'').split('-');return m.length==3?`${m[0]}年${+m[1]}月${+m[2]}日`:''};
+const W=1240,H=1754;
+let tab='keika',cur=null,list=[],msg='',armed=false,pdf=null;
+const dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('kouji-report',1);r.onupgradeneeded=()=>r.result.createObjectStore('rep',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
+const tx=(m,f)=>dbp.then(d=>new Promise((res,rej)=>{const t=d.transaction('rep',m),q=f(t.objectStore('rep'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
+async function load(){try{list=await tx('readonly',o=>o.getAll())}catch(e){msg='この端末では保存が使えません'}
+ list.sort((a,b)=>(b.upd||0)-(a.upd||0));view()}
+function view(){$('#app').innerHTML='<main>'+(msg?`<p class="note">${esc(msg)}</p>`:'')+(cur?form():home())+'</main>'}
+function home(){const k=tab=='koji',L=list.filter(r=>(r.kind||'keika')==tab);
+ return `<nav>${[['keika','経過報告'],['koji','工事報告書']].map(([v,l])=>`<button data-a="tab" data-v="${v}" class="${tab==v?'on':''}">${l}</button>`).join('')}</nav>
+<button class="btn" data-a="new">＋ 新規${k?'工事報告書':'経過報告書'}</button>`+(L.length?L.map(r=>`<div class="card" data-a="open" data-id="${r.id}"><b>${esc(k?r.site:r.title)||(k?'(現場名未入力)':'(工事名未入力)')}</b><span>${k?jd(r.date)+' ・ ':''}写真${k?Object.values(r.ph).filter(Boolean).length:r.photos.length}枚 ・ 更新 ${new Date(r.upd).toLocaleDateString('ja-JP')}</span></div>`).join(''):'<p class="note">まだ報告書がありません</p>')}
+function photos(){return cur.photos.map((p,i)=>`<div class="ph"><img src="${p.th||p.img}" data-a="edit" data-n="${i}"><div><b>${i+1}</b><input placeholder="見出し(例:養生)" data-p="${i}" data-f="t" value="${esc(p.t)}"><input type="date" data-p="${i}" data-f="d" value="${p.d}"><textarea placeholder="内容・所見(PDFの右欄に表示)" data-p="${i}" data-f="c">${esc(p.c)}</textarea><div class="ac"><button data-a="up" data-n="${i}">↑</button><button data-a="dn" data-n="${i}">↓</button><button data-a="rm" data-n="${i}">削除</button></div></div></div>`).join('')}
+function form(){return cur.kind=='koji'?kform():jform()}
+function jform(){return `<label>工事名(表紙のタイトル)<input data-k="title" value="${esc(cur.title)}"></label>
+<label>施工者名<input data-k="company" value="${esc(cur.company)}"></label>
+<h3>写真</h3><p class="note">写真をタップすると赤丸を描けます</p><div id="ph">${photos()}</div>
+<label class="btn s">＋ 写真を追加(複数選択可)<input type="file" accept="image/*" multiple hidden data-add></label>
+${tail()}`}
+function tail(){return `<p class="note" id="busy"></p>
+<button class="btn" data-a="pdf">PDFを作成</button><div id="pv"></div>
+<button class="btn s" data-a="save">保存して一覧へ</button><button class="btn s" data-a="back">保存せず戻る</button>
+${cur.saved?`<button class="btn d" data-a="del">${armed?'もう一度押すと削除':'この報告書を削除'}</button>`:''}`}
+const SL=[['b1','Before 1'],['b2','Before 2'],['a1','After 1'],['a2','After 2']];
+function slots(){return SL.map(([k,l])=>{const v=cur.ph[k];return `<div class="sl">${v?`<img src="${v.th||v.img}" data-a="kedit" data-s="${k}">`:''}${l}<label class="fl">${v?'写真を変更':'写真を選ぶ'}<input type="file" accept="image/*" hidden data-slot="${k}"></label></div>`}).join('')}
+function kform(){return `<h2>工事報告書</h2><label>日付<input type="date" data-k="date" value="${cur.date}"></label>
+<label>現場名<input data-k="site" value="${esc(cur.site)}"></label><label>顧客名<input data-k="cust" value="${esc(cur.cust)}"></label>
+<label>施工者名<input data-k="company" value="${esc(cur.company)}"></label>
+<label>工事内容<textarea data-k="work" style="min-height:90px">${esc(cur.work)}</textarea></label>
+<label>備考<textarea data-k="memo">${esc(cur.memo)}</textarea></label>
+<h3>施工写真</h3><p class="note">写真をタップすると赤丸を描けます</p><div class="g" id="kp">${slots()}</div>${tail()}`}
+function compress(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.75))};im.onerror=rej;im.src=u})}
+const loadImg=s=>new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=s});
+function wrap(c,t,w){const o=[];let l='';for(const ch of t){if(ch=='\n'||c.measureText(l+ch).width>w){o.push(l);l=ch=='\n'?'':ch}else l+=ch}if(l)o.push(l);return o}
+async function render(){
+ const out=[],F='"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif';
+ const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#222';return[c,x]};
+ let [c,x]=mk();x.textAlign='center';x.font='bold 64px '+F;
+ wrap(x,cur.title||'工事経過報告書',1000).forEach((l,i)=>x.fillText(l,W/2,330+i*90));
+ x.font='44px '+F;x.fillText(cur.company||'',W/2,1500);
+ out.push(c.toDataURL('image/jpeg',.85));
+ const n=Math.ceil(cur.photos.length/3);
+ for(let p=0;p<n;p++){[c,x]=mk();
+  for(let k=0;k<3;k++){const ph=cur.photos[p*3+k];if(!ph)break;const y=110+k*525;
+   const im=await loadImg(ph.img),bw=600,bh=510,s=Math.min(bw/im.width,bh/im.height);
+   const dw=im.width*s,dh=im.height*s,dx=80+(bw-dw)/2,dy=y+(bh-dh)/2;x.drawImage(im,dx,dy,dw,dh);
+   if(ph.sh&&ph.sh.length){x.save();x.translate(dx,dy);shapes(x,dw,dh,ph.sh);x.restore()}
+   x.textAlign='right';x.fillStyle='#999';x.font='26px '+F;x.fillText(String(p*3+k+1),1160,y+32);
+   x.strokeStyle='#ccc';x.lineWidth=2;
+   for(let j=0;j<11;j++){const ly=y+44+j*46;x.beginPath();x.moveTo(710,ly);x.lineTo(1160,ly);x.stroke()}
+   x.textAlign='left';x.fillStyle='#222';x.font='30px '+F;
+   const T=wrap(x,ph.t||'',450).filter(Boolean).slice(0,2);let r=0;
+   const row=t=>{r++;x.fillText(t,714,y+44+46*r-12)};
+   T.forEach(l=>row(l));x.font='bold 30px '+F;row('撮影日：'+jd(ph.d));x.font='28px '+F;
+   const C=wrap(x,ph.c||'',450),room=10-r;
+   C.slice(0,room).forEach((l,i)=>row(i==room-1&&C.length>room?l.slice(0,-1)+'…':l))}
+  x.textAlign='center';x.fillStyle='#222';x.font='28px '+F;x.fillText(`${p+1}/${n}`,W/2,1730);
+  out.push(c.toDataURL('image/jpeg',.85))}
+ return out}
+async function renderK(){
+ const F='"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif',out=[],two=Object.values(cur.ph).some(Boolean);
+ const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#222';return[c,x]};
+ const foot=(x,t)=>{if(!two)return;x.textAlign='center';x.fillStyle='#222';x.font='28px '+F;x.fillText(t,W/2,1730)};
+ let [c,x]=mk();x.textAlign='center';x.font='bold 72px '+F;x.fillText('工事報告書',W/2,170);
+ x.lineWidth=2;x.strokeStyle='#999';x.textAlign='left';
+ const box=(y,h,lab,val,fs)=>{x.fillStyle='#eee';x.fillRect(100,y,240,h);x.strokeRect(100,y,240,h);x.strokeRect(340,y,800,h);x.fillStyle='#222';x.font='32px '+F;x.fillText(lab,120,y+46);x.font=fs+'px '+F;wrap(x,val||'',760).slice(0,Math.floor((h-16)/(fs+12))).forEach((l,i)=>x.fillText(l,360,y+46+i*(fs+12)))};
+ [['日付',jd(cur.date)],['現場名',cur.site],['顧客名',cur.cust],['施工者名',cur.company]].forEach((r,i)=>box(260+i*70,70,r[0],r[1],32));
+ box(540,300,'工事内容',cur.work,30);box(840,200,'備考',cur.memo,30);
+ foot(x,'1/2');out.push(c.toDataURL('image/jpeg',.85));
+ if(two){[c,x]=mk();
+  for(const [y,lab,ks] of [[170,'Before(施工前)',['b1','b2']],[880,'After(施工後)',['a1','a2']]]){
+   x.fillStyle='#222';x.textAlign='left';x.font='bold 38px '+F;x.fillText(lab,100,y);
+   for(let i=0;i<2;i++){const p=cur.ph[ks[i]],bx=100+i*530,by=y+30;x.strokeStyle='#ccc';x.lineWidth=2;x.strokeRect(bx,by,510,610);
+    if(p){const im=await loadImg(p.img),s=Math.min(500/im.width,600/im.height),dw=im.width*s,dh=im.height*s,dx=bx+(510-dw)/2,dy=by+(610-dh)/2;x.drawImage(im,dx,dy,dw,dh);
+     if(p.sh&&p.sh.length){x.save();x.translate(dx,dy);shapes(x,dw,dh,p.sh);x.restore()}}}}
+  foot(x,'2/2');out.push(c.toDataURL('image/jpeg',.85))}
+ return out}
+function b64(u){const s=atob(u.split(',')[1]),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a}
+function mkpdf(js){const E=new TextEncoder(),P=[],off=[];let pos=0;
+ const add=d=>{if(typeof d=='string')d=E.encode(d);P.push(d);pos+=d.length};
+ const N=3+js.length*3;
+ add('%PDF-1.4\n');
+ off[1]=pos;add('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+ off[2]=pos;add(`2 0 obj\n<< /Type /Pages /Kids [${js.map((_,i)=>`${3+i*3} 0 R`).join(' ')}] /Count ${js.length} >>\nendobj\n`);
+ js.forEach((u,i)=>{const b=b64(u),o=3+i*3,cs='q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+  off[o]=pos;add(`${o} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${o+2} 0 R >> >> /Contents ${o+1} 0 R >>\nendobj\n`);
+  off[o+1]=pos;add(`${o+1} 0 obj\n<< /Length ${cs.length} >>\nstream\n${cs}\nendstream\nendobj\n`);
+  off[o+2]=pos;add(`${o+2} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${b.length} >>\nstream\n`);add(b);add('\nendstream\nendobj\n')});
+ const xp=pos;let x=`xref\n0 ${N}\n0000000000 65535 f \n`;
+ for(let i=1;i<N;i++)x+=String(off[i]).padStart(10,'0')+' 00000 n \n';
+ add(x+`trailer\n<< /Size ${N} /Root 1 0 R >>\nstartxref\n${xp}\n%%EOF`);
+ return new Blob(P,{type:'application/pdf'})}
+function shapes(x,w,h,a){x.strokeStyle='#e60000';x.lineWidth=Math.max(2,w*.007);a.forEach(o=>{x.beginPath();x.ellipse(o.x*w,o.y*h,Math.max(1,o.rx*w),Math.max(1,o.ry*h),0,0,7);x.stroke()})}
+function mkth(im,a){const k=240/Math.max(im.width,im.height),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;const x=c.getContext('2d');x.drawImage(im,0,0,c.width,c.height);shapes(x,c.width,c.height,a);return c.toDataURL('image/jpeg',.7)}
+async function openEd(p,after){const im=await loadImg(p.img);
+ const ov=document.createElement('div');ov.id='ed';
+ ov.innerHTML='<div class="eb"><button data-e="ok">完了</button><button data-e="undo">1つ戻す</button><button data-e="clr">全部消す</button><button data-e="x">キャンセル</button></div><div class="ec"><canvas></canvas></div><p class="eh">タップで丸 ・ ドラッグで楕円</p>';
+ document.body.appendChild(ov);
+ const c=ov.querySelector('canvas'),x=c.getContext('2d'),k=Math.min((innerWidth-16)/im.width,(innerHeight-130)/im.height);
+ c.width=im.width;c.height=im.height;c.style.width=im.width*k+'px';c.style.height=im.height*k+'px';
+ let sh=structuredClone(p.sh||[]),st=null,cu=null;
+ const redraw=()=>{x.clearRect(0,0,c.width,c.height);x.drawImage(im,0,0);shapes(x,c.width,c.height,cu?[...sh,cu]:sh)};
+ const pt=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}};
+ c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);st=pt(e);cu=null};
+ c.onpointermove=e=>{if(!st)return;const q=pt(e);cu={x:(st.x+q.x)/2,y:(st.y+q.y)/2,rx:Math.abs(q.x-st.x)/2,ry:Math.abs(q.y-st.y)/2};redraw()};
+ c.onpointerup=e=>{if(!st)return;const q=pt(e);
+  if(Math.abs(q.x-st.x)<.02&&Math.abs(q.y-st.y)<.02)cu={x:st.x,y:st.y,rx:.09,ry:.09*c.width/c.height};
+  else cu={x:(st.x+q.x)/2,y:(st.y+q.y)/2,rx:Math.max(.02,Math.abs(q.x-st.x)/2),ry:Math.max(.02,Math.abs(q.y-st.y)/2)};
+  sh.push(cu);cu=null;st=null;redraw()};
+ ov.onclick=e=>{const b=e.target.dataset.e;if(!b)return;
+  if(b=='undo'){sh.pop();redraw()}else if(b=='clr'){sh=[];redraw()}
+  else{if(b=='ok'){p.sh=sh;p.th=sh.length?mkth(im,sh):'';after()}ov.remove()}};
+ redraw()}
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.dataset.k){cur[t.dataset.k]=t.value;if(t.dataset.k=='company')try{localStorage.setItem('kouji-co',t.value)}catch(x){}}
+ if(t.dataset.f)cur.photos[t.dataset.p][t.dataset.f]=t.value});
+document.addEventListener('change',async e=>{const t=e.target;
+ if(t.dataset.slot){try{cur.ph[t.dataset.slot]={img:await compress(t.files[0]),sh:[],th:''};$('#kp').innerHTML=slots()}catch(x){}t.value='';return}
+ if(!t.dataset.add)return;const fs=[...t.files];t.value='';
+ for(let i=0;i<fs.length;i++){$('#busy').textContent=`読み込み中 ${i+1}/${fs.length}`;
+  try{cur.photos.push({img:await compress(fs[i]),t:'',d:ymd(new Date(fs[i].lastModified||Date.now()))})}catch(x){}}
+ $('#busy').textContent='';$('#ph').innerHTML=photos()});
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,n=+t.dataset.n;
+ if(a!='del')armed=false;
+ if(a=='new'){let co='';try{co=localStorage.getItem('kouji-co')||''}catch(x){}cur=tab=='koji'?{id:'r'+Date.now(),kind:'koji',date:ymd(new Date()),site:'',cust:'',company:co,work:'',memo:'',ph:{b1:null,b2:null,a1:null,a2:null}}:{id:'r'+Date.now(),title:'',company:co,photos:[]};pdf=null;msg='';view()}
+ else if(a=='open'){cur=structuredClone(list.find(x=>x.id==t.dataset.id));cur.saved=1;pdf=null;msg='';view()}
+ else if(a=='back'){cur=null;msg='';view()}
+ else if(a=='edit')openEd(cur.photos[n],()=>$('#ph').innerHTML=photos())
+ else if(a=='kedit')openEd(cur.ph[t.dataset.s],()=>$('#kp').innerHTML=slots())
+ else if(a=='tab'){tab=t.dataset.v;msg='';view()}
+ else if(a=='up'&&n>0){[cur.photos[n-1],cur.photos[n]]=[cur.photos[n],cur.photos[n-1]];$('#ph').innerHTML=photos()}
+ else if(a=='dn'&&n<cur.photos.length-1){[cur.photos[n+1],cur.photos[n]]=[cur.photos[n],cur.photos[n+1]];$('#ph').innerHTML=photos()}
+ else if(a=='rm'){cur.photos.splice(n,1);$('#ph').innerHTML=photos()}
+ else if(a=='save'){const o=structuredClone(cur);delete o.saved;o.upd=Date.now();
+  try{await tx('readwrite',s=>s.put(o));cur=null;msg='保存しました';await load()}catch(x){msg='保存に失敗しました(容量不足の可能性)';view()}}
+ else if(a=='del'){if(!armed){armed=true;view();return}armed=false;await tx('readwrite',s=>s.delete(cur.id));cur=null;msg='削除しました';await load()}
+ else if(a=='pdf'){$('#busy').textContent='PDFを作成中…';
+  try{const pg=await(cur.kind=='koji'?renderK():render());pdf=mkpdf(pg);$('#pv').innerHTML='<button class="btn" data-a="dl">PDFを保存・共有</button>'+pg.map(u=>`<img class="pg" src="${u}">`).join('');$('#busy').textContent='作成しました。内容を確認して保存してください'}
+  catch(x){$('#busy').textContent='作成に失敗しました'}}
+ else if(a=='dl'&&pdf){const fn=(cur.kind=='koji'?(cur.site||'工事報告書'):(cur.title||'経過報告書')).replace(/[\\\/:*?"<>|]/g,'_')+'.pdf';
+  try{const f=new File([pdf],fn,{type:'application/pdf'});
+   if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});
+   else{const u=URL.createObjectURL(f),l=document.createElement('a');l.href=u;l.download=fn;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}}
+  catch(x){if(x.name!='AbortError')$('#busy').textContent='保存できませんでした'}}});
+load();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
